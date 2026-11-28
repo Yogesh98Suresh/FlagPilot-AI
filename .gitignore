@@ -221,3 +221,18 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Node / Frontend
+node_modules/
+frontend/dist/
+frontend/.vite/
+*.local
+
+# FlagPilot local DB & env
+*.db
+*.sqlite
+*.sqlite3
+flagpilot.db*
+backend/.venv/
+backup_*/
+*.tsbuildinfo
