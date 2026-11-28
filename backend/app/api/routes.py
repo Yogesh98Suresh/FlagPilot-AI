@@ -477,12 +477,17 @@ async def get_overview(
                     if len(top_findings) >= 6:
                         break
 
-    recent_history = get_history(limit=6, db=db)
+    recent_history = get_history(limit=6, db=db, context=context)
+    member_inv_filter = (
+        ApprovalRecord.investigation_id.in_([inv.id for inv in all_invs])
+        if all_invs
+        else False
+    ) if context.membership.role == "member" else True
     pending_approvals_count = db.scalar(
         scope_statement(
             select(func.count(ApprovalRecord.id)).where(
                 ApprovalRecord.status == "pending",
-                ApprovalRecord.investigation_id.in_([inv.id for inv in all_invs]) if context.membership.role == "member" else True,
+                member_inv_filter,
             ),
             ApprovalRecord,
         )
