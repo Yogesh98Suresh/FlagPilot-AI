@@ -19,6 +19,23 @@ from app.core.tenancy import organization_context
 from app.models.db_models import OrganizationMembershipRecord, OrganizationRecord, UserRecord
 
 _jwks_clients: dict[str, PyJWKClient] = {}
+_revoked_tokens: set[str] = set()
+
+
+def revoke_token(token: str) -> None:
+    """Register an access token as revoked upon explicit logout."""
+    if token and token.strip():
+        _revoked_tokens.add(token.strip())
+
+
+def is_token_revoked(token: str) -> bool:
+    """Check if an access token has been revoked."""
+    return bool(token and token.strip() in _revoked_tokens)
+
+
+def clear_revoked_tokens() -> None:
+    """Reset revoked tokens cache (used in test isolation)."""
+    _revoked_tokens.clear()
 
 
 @dataclass(frozen=True)
@@ -35,6 +52,11 @@ class TenantContext:
 
 
 def verify_access_token(token: str, settings: Settings) -> VerifiedPrincipal:
+    if is_token_revoked(token):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail={"code": "session_revoked", "message": "This session has been logged out and invalidated."},
+        )
     if not settings.auth0_configured:
         raise HTTPException(status_code=503, detail={"code": "auth0_setup_required", "message": "Auth0 API settings are required."})
     try:

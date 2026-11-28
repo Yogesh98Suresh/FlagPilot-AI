@@ -4,16 +4,31 @@ from __future__ import annotations
 
 import uuid
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, Header, HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.core.auth import TenantContext, VerifiedPrincipal, get_local_user, get_tenant_context, get_verified_principal, require_roles
+from app.core.auth import (
+    TenantContext,
+    VerifiedPrincipal,
+    get_local_user,
+    get_tenant_context,
+    get_verified_principal,
+    require_roles,
+    revoke_token,
+)
 from app.core.database import get_db
 from app.core.config import Settings, get_settings
-from app.models.db_models import AuditLogRecord, OrganizationMembershipRecord, OrganizationRecord, UserRecord, utc_now
+from app.models.db_models import (
+    LOCAL_ORGANIZATION_ID,
+    AuditLogRecord,
+    OrganizationMembershipRecord,
+    OrganizationRecord,
+    UserRecord,
+    utc_now,
+)
 
 router = APIRouter(prefix="/api", tags=["Authentication and organizations"])
 public_router = APIRouter(prefix="/api", tags=["Health"])
@@ -33,6 +48,37 @@ def health(settings: Settings = Depends(get_settings)) -> dict:
 def me(principal: VerifiedPrincipal = Depends(get_verified_principal), db: Session = Depends(get_db)) -> dict:
     user = __resolve(principal, db)
     return {"id": user.id, "sub": user.auth0_sub, "email": user.email, "display_name": user.display_name, "is_active": user.is_active}
+
+
+@router.post("/auth/logout")
+def logout(
+    authorization: str | None = Header(default=None),
+    principal: VerifiedPrincipal = Depends(get_verified_principal),
+    db: Session = Depends(get_db),
+) -> dict:
+    scheme, separator, credential = (authorization or "").partition(" ")
+    if separator and scheme.lower() == "bearer" and credential.strip():
+        revoke_token(credential.strip())
+    user = __resolve(principal, db)
+    membership = db.scalar(
+        select(OrganizationMembershipRecord)
+        .where(OrganizationMembershipRecord.user_id == user.id, OrganizationMembershipRecord.status == "active")
+    )
+    org_id = membership.organization_id if membership else LOCAL_ORGANIZATION_ID
+    db.add(
+        AuditLogRecord(
+            id=f"log-{uuid.uuid4().hex[:10]}",
+            organization_id=org_id,
+            actor_subject=user.auth0_sub,
+            actor=user.auth0_sub,
+            event_type="USER_LOGOUT",
+            target_type="user",
+            target_id=user.id,
+            details_json={"auth0_sub": user.auth0_sub},
+        )
+    )
+    db.commit()
+    return {"status": "logged_out", "sub": user.auth0_sub}
 
 
 @router.get("/organizations")

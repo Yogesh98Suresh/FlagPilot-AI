@@ -23,7 +23,7 @@ const API_BASE = (import.meta.env.VITE_API_BASE_URL as string | undefined) || ""
 let accessTokenProvider: (() => Promise<string>) | null = null;
 let selectedOrganizationId: string | null = null;
 
-export function configureApiAuth(provider: () => Promise<string>, organizationId: string | null) {
+export function configureApiAuth(provider: (() => Promise<string>) | null, organizationId: string | null) {
   accessTokenProvider = provider;
   selectedOrganizationId = organizationId;
 }
@@ -46,7 +46,12 @@ export class ApiError extends Error {
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const headers = new Headers(init?.headers);
   headers.set("Content-Type", "application/json");
-  if (accessTokenProvider) headers.set("Authorization", `Bearer ${await accessTokenProvider()}`);
+  if (accessTokenProvider) {
+    const token = await accessTokenProvider();
+    if (token && token.trim()) {
+      headers.set("Authorization", `Bearer ${token.trim()}`);
+    }
+  }
   if (selectedOrganizationId) headers.set("X-Organization-Id", selectedOrganizationId);
   const resp = await fetch(`${API_BASE}${path}`, {
     ...init,
@@ -252,5 +257,18 @@ export const apiClient = {
     if (options?.targetType) params.set("target_type", options.targetType);
     if (options?.eventType) params.set("event_type", options.eventType);
     return request<AuditLogItem[]>(`/api/audit-logs?${params.toString()}`);
+  },
+
+  logout: async () => {
+    try {
+      await request<{ status: string; sub?: string }>("/api/auth/logout", {
+        method: "POST",
+      });
+    } catch {
+      // Invalidation proceeds even if network drops or token is already revoked
+    } finally {
+      configureApiAuth(null, null);
+      selectApiOrganization(null);
+    }
   },
 };
