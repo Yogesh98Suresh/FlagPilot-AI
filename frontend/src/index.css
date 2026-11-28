@@ -1,0 +1,153 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --bg-main: #050606;
+    --bg-secondary: #0b0e0d;
+    --bg-surface: #111613;
+    --text-primary: #ffffff;
+    --text-secondary: #a6aea9;
+    --accent-lime: #b7ff3c;
+    --accent-lime-dim: #8ddb27;
+    --accent-coral: #ff786e;
+    --border-subtle: rgba(255, 255, 255, 0.08);
+    --border-lime: rgba(183, 255, 60, 0.24);
+  }
+
+  body {
+    background-color: #050606;
+    color: #ffffff;
+    font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    overflow-x: hidden;
+  }
+
+  h1, h2, h3, .font-display {
+    font-family: "Space Grotesk", "Inter", sans-serif;
+    letter-spacing: -0.025em;
+  }
+
+  code, pre, .font-mono {
+    font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+  }
+}
+
+/* Multi-layered technical pixel grid + deep midnight vignette */
+.pixel-grid-bg {
+  background-color: #050606;
+  background-image:
+    radial-gradient(ellipse 80% 50% at 50% -10%, rgba(183, 255, 60, 0.07), transparent 70%),
+    radial-gradient(rgba(183, 255, 60, 0.085) 1px, transparent 1px),
+    linear-gradient(to right, rgba(255, 255, 255, 0.022) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.022) 1px, transparent 1px);
+  background-size: 100% 100%, 24px 24px, 96px 96px, 96px 96px;
+}
+
+@keyframes ambient-float {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(18px, -14px, 0) scale(1.04);
+  }
+}
+
+.ambient-orb {
+  animation: ambient-float 18s ease-in-out infinite;
+  will-change: transform;
+}
+
+.ambient-orb-delayed {
+  animation: ambient-float 24s ease-in-out infinite reverse;
+  will-change: transform;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ambient-orb,
+  .ambient-orb-delayed {
+    animation: none;
+  }
+}
+
+/* Elevated 3D glass panels with layered depth and subtle border illumination */
+.glass-3d {
+  background: linear-gradient(
+    162deg,
+    rgba(24, 30, 26, 0.92) 0%,
+    rgba(11, 14, 13, 0.94) 55%,
+    rgba(6, 8, 7, 0.98) 100%
+  );
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  box-shadow:
+    0 24px 56px -22px rgba(0, 0, 0, 0.95),
+    0 4px 16px -6px rgba(0, 0, 0, 0.7),
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.09),
+    inset 0 -1px 0 0 rgba(0, 0, 0, 0.6);
+  backdrop-filter: blur(20px);
+  transition: border-color 0.22s ease, box-shadow 0.25s ease;
+}
+
+.glass-3d:hover {
+  border-color: rgba(255, 255, 255, 0.16);
+}
+
+.glass-3d-lime {
+  background: linear-gradient(
+    160deg,
+    rgba(26, 38, 22, 0.92) 0%,
+    rgba(11, 16, 12, 0.95) 58%,
+    rgba(6, 9, 7, 0.98) 100%
+  );
+  border: 1px solid rgba(183, 255, 60, 0.28);
+  box-shadow:
+    0 28px 64px -22px rgba(0, 0, 0, 0.96),
+    0 0 42px -18px rgba(183, 255, 60, 0.24),
+    inset 0 1px 0 0 rgba(183, 255, 60, 0.22),
+    inset 0 -1px 0 0 rgba(0, 0, 0, 0.65);
+  backdrop-filter: blur(22px);
+  transition: border-color 0.22s ease, box-shadow 0.25s ease;
+}
+
+.glass-3d-lime:hover {
+  border-color: rgba(183, 255, 60, 0.42);
+  box-shadow:
+    0 30px 68px -22px rgba(0, 0, 0, 0.98),
+    0 0 48px -16px rgba(183, 255, 60, 0.3),
+    inset 0 1px 0 0 rgba(183, 255, 60, 0.28);
+}
+
+.glass-3d-coral {
+  background: linear-gradient(
+    160deg,
+    rgba(40, 20, 20, 0.9) 0%,
+    rgba(14, 11, 11, 0.95) 62%,
+    rgba(7, 8, 8, 0.98) 100%
+  );
+  border: 1px solid rgba(255, 120, 110, 0.32);
+  box-shadow:
+    0 28px 64px -22px rgba(0, 0, 0, 0.96),
+    0 0 40px -18px rgba(255, 120, 110, 0.26),
+    inset 0 1px 0 0 rgba(255, 120, 110, 0.2),
+    inset 0 -1px 0 0 rgba(0, 0, 0, 0.65);
+  backdrop-filter: blur(22px);
+  transition: border-color 0.22s ease, box-shadow 0.25s ease;
+}
+
+.glass-3d-coral:hover {
+  border-color: rgba(255, 120, 110, 0.48);
+}
+
+/* Custom subtle scrollbars */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: #050606;
+}
+::-webkit-scrollbar-thumb {
+  background: #1c2420;
+  border-radius: 4px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(183, 255, 60, 0.45);
+}
