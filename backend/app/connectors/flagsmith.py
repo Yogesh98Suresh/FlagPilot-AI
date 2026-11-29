@@ -895,6 +895,13 @@ class FlagsmithConnector:
         feature = raw.get("feature") if isinstance(raw.get("feature"), dict) else {}
         metrics = raw.get("metrics") if isinstance(raw.get("metrics"), list) else []
         variants = raw.get("variants") if isinstance(raw.get("variants"), list) else []
+        if not variants and str(feature.get("type") or "").upper() == "MULTIVARIATE":
+            options = feature.get("multivariate_options")
+            if isinstance(options, list):
+                control_present = feature.get("initial_value") is not None
+                variants = ([{"is_control": True}] if control_present else []) + [
+                    option for option in options if isinstance(option, dict)
+                ]
         missing: list[str] = []
         if not metrics:
             missing.append("No metrics attached in experiment summary")
@@ -932,22 +939,18 @@ class FlagsmithConnector:
         unavailable_sources: list[str],
     ) -> ExperimentDetail:
         feature = raw_exp.get("feature") if isinstance(raw_exp.get("feature"), dict) else {}
-        feature_name = feature.get("name") or (raw_feature or {}).get("name") or raw_exp.get("feature_name")
-        feature_id = str(feature.get("id") or (raw_feature or {}).get("id") or raw_exp.get("feature_id") or "")
+        feature_data = raw_feature if isinstance(raw_feature, dict) and raw_feature else feature
+        feature_name = feature.get("name") or feature_data.get("name") or raw_exp.get("feature_name")
+        feature_id = str(feature.get("id") or feature_data.get("id") or raw_exp.get("feature_id") or "")
 
-        # Map expected weights from multivariate feature states if available
-        expected_weights: dict[str, float] = {}
-        mv_options = []
-        if raw_feature_states:
-            primary_fs = raw_feature_states[0]
-            mv_values = primary_fs.get("multivariate_feature_state_values") or []
-            for mv in mv_values:
-                opt_id = str(mv.get("multivariate_feature_option") or mv.get("id") or "")
-                pct = mv.get("percentage_allocation")
-                if opt_id and pct is not None:
-                    expected_weights[opt_id] = float(pct)
-        if raw_feature and isinstance(raw_feature.get("multivariate_options"), list):
-            mv_options = raw_feature["multivariate_options"]
+        # Feature-state allocations describe feature configuration, not necessarily
+        # the experiment's configured variant split. Only experiment variant records
+        # may supply expected_weight_pct.
+        mv_options = feature_data.get("multivariate_options")
+        if not isinstance(mv_options, list):
+            mv_options = []
+        mv_options = [option for option in mv_options if isinstance(option, dict)]
+        is_multivariate = str(feature_data.get("type") or feature.get("type") or "").upper() == "MULTIVARIATE"
 
         # Parse exposures map
         exposure_by_variant: dict[str, int] = {}
@@ -981,8 +984,26 @@ class FlagsmithConnector:
                         win_prob_by_variant[vid] = float(wp)
 
         raw_variants = raw_exp.get("variants") if isinstance(raw_exp.get("variants"), list) else []
-        if not raw_variants and mv_options:
-            raw_variants = mv_options
+        if not raw_variants and is_multivariate and mv_options:
+            raw_variants = []
+            initial_value = feature_data.get("initial_value")
+            if initial_value is not None:
+                raw_variants.append({
+                    "id": "control",
+                    "name": "Control",
+                    "string_value": initial_value,
+                    "is_control": True,
+                })
+            for option in mv_options:
+                option_row = dict(option)
+                option_row["name"] = (
+                    option.get("key")
+                    or option.get("name")
+                    or option.get("string_value")
+                    or str(option.get("id") or "Variant")
+                )
+                option_row["is_control"] = False
+                raw_variants.append(option_row)
 
         variants: list[VariantSummary] = []
         total_exposures = sum(exposure_by_variant.values()) if exposure_by_variant else None
@@ -993,7 +1014,8 @@ class FlagsmithConnector:
             name = str(rv.get("name") or rv.get("string_value") or vid)
             exp_cnt = exposure_by_variant.get(vid, exposure_by_variant.get(name, rv.get("exposures")))
             conv_cnt = conversions_by_variant.get(vid, conversions_by_variant.get(name, rv.get("conversions")))
-            weight = rv.get("percentage_allocation") or expected_weights.get(vid)
+            # Preserve explicit zero; do not infer an experiment split from feature states.
+            weight = rv.get("percentage_allocation")
             share = (
                 round((exp_cnt / total_exposures) * 100.0, 2)
                 if exp_cnt is not None and total_exposures and total_exposures > 0
@@ -1026,7 +1048,7 @@ class FlagsmithConnector:
                 metrics.append(
                     MetricSummary(
                         metric_id=str(rm.get("id") or f"metric-{idx}"),
-                        name=str(rm.get("name") or f"Metric {idx + 1}"),
+                        name=str(rm.get("metric_name") or rm.get("name") or f"Metric {idx + 1}"),
                         event_name=rm.get("event_name"),
                         metric_type=rm.get("metric_type") or rm.get("type"),
                         total_events=int(total_ev) if total_ev is not None else None,

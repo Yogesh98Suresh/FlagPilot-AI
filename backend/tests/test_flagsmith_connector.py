@@ -105,6 +105,150 @@ async def test_bundle_handles_missing_results_and_audit():
     assert any("audit_logs" in s for s in detail.unavailable_sources)
 
 
+def test_experiment_summary_counts_multivariate_control_and_options():
+    raw = {
+        "id": 2286,
+        "name": "checkout_conversion_ab_test",
+        "status": "running",
+        "feature": {
+            "id": 309151,
+            "name": "checkout_experiment_ab",
+            "type": "MULTIVARIATE",
+            "initial_value": '{"variation":"control"}',
+            "multivariate_options": [
+                {
+                    "id": 39553,
+                    "key": "Variant_1",
+                    "string_value": '{"variation":"treatment"}',
+                    "default_percentage_allocation": 0.0,
+                }
+            ],
+        },
+        "metrics": [{"id": 3061}],
+    }
+
+    summary = FlagsmithConnector._normalize_experiment_summary(
+        raw, "env-1", "Development"
+    )
+
+    assert summary.variant_count == 2
+    assert summary.metric_count == 1
+
+
+def test_experiment_detail_maps_control_and_treatment_without_inventing_split():
+    settings = make_test_settings(
+        flagsmith_api_token=SecretStr("tok"),
+        flagsmith_environment_api_key="env-1",
+    )
+    connector = FlagsmithConnector(settings, transport=httpx.MockTransport(
+        lambda _request: httpx.Response(200, json={})
+    ))
+    raw_experiment = {
+        "id": 2286,
+        "name": "checkout_conversion_ab_test",
+        "status": "running",
+        "feature": {
+            "id": 309151,
+            "name": "checkout_experiment_ab",
+            "type": "MULTIVARIATE",
+            "initial_value": '{"variation":"control"}',
+            "multivariate_options": [
+                {
+                    "id": 39553,
+                    "key": "Variant_1",
+                    "string_value": '{"variation":"treatment"}',
+                    "default_percentage_allocation": 0.0,
+                }
+            ],
+        },
+        "metrics": [
+            {
+                "id": 3061,
+                "metric_name": "Completed Purchases",
+                "aggregation": "count",
+                "direction": "up",
+            }
+        ],
+    }
+
+    detail = connector._build_experiment_detail(
+        raw_exp=raw_experiment,
+        env_key="env-1",
+        env_name="Development",
+        raw_results=None,
+        raw_exposures=None,
+        raw_feature=None,
+        raw_feature_states=[
+            {
+                "multivariate_feature_state_values": [
+                    {
+                        "multivariate_feature_option": 39553,
+                        "percentage_allocation": 0.0,
+                    }
+                ]
+            }
+        ],
+        raw_versions=[],
+        raw_audit_logs=[],
+        retrieved_sources=[],
+        unavailable_sources=[],
+    )
+
+    assert len(detail.variants) == 2
+    control, treatment = detail.variants
+    assert control.variant_id == "control"
+    assert control.name == "Control"
+    assert control.is_control is True
+    assert treatment.variant_id == "39553"
+    assert treatment.name == "Variant_1"
+    assert treatment.is_control is False
+
+    # default_percentage_allocation is not proof of this experiment's split.
+    assert control.expected_weight_pct is None
+    assert treatment.expected_weight_pct is None
+
+    # Flagsmith supplies metric_name rather than name.
+    assert len(detail.metrics) == 1
+    assert detail.metrics[0].name == "Completed Purchases"
+
+    # No exposure or conversion telemetry was returned.
+    assert control.actual_exposures is None
+    assert treatment.actual_exposures is None
+    assert control.conversions is None
+    assert treatment.conversions is None
+
+
+def test_experiment_detail_preserves_explicit_zero_allocation():
+    settings = make_test_settings(flagsmith_api_token=SecretStr("tok"))
+    connector = FlagsmithConnector(settings, transport=httpx.MockTransport(
+        lambda _request: httpx.Response(200, json={})
+    ))
+
+    detail = connector._build_experiment_detail(
+        raw_exp={
+            "id": "zero-allocation-test",
+            "name": "Zero allocation",
+            "variants": [
+                {"id": "v0", "name": "zero", "percentage_allocation": 0}
+            ],
+            "metrics": [],
+        },
+        env_key="env-1",
+        env_name="Development",
+        raw_results=None,
+        raw_exposures=None,
+        raw_feature=None,
+        raw_feature_states=[],
+        raw_versions=[],
+        raw_audit_logs=[],
+        retrieved_sources=[],
+        unavailable_sources=[],
+    )
+
+    assert len(detail.variants) == 1
+    assert detail.variants[0].expected_weight_pct == 0.0
+
+
 @pytest.mark.asyncio
 async def test_execute_lifecycle_action_and_verify():
     state = {"status": "running"}
